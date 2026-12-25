@@ -1,5 +1,7 @@
 # NemoChonk-Nano-95B EXL3 Study
 
+**Live Interactive Expert Atlas:** https://keithdawson.github.io/nemochonk-nano-exl3-study/ *(offline-capable 28×512 routing heatmap, dead-pair explorer, 90×90 JS matrix, depth divergence, and P0/P1/P2 tables)*
+
 Actionable empirical findings from auditing all **14,336 routed experts** of `mistralai/NemoChonk-Nano-95B-A7B-Preview` (`mrfakename/NemoChonk-Nano-95B-A7B-Preview-HF`, lossless BF16 trunk + packed MXFP4 routed experts), ablating lossless dead-pair PTQ on real `L0→L3` activations, running a full **40-layer live routing + REAP latent-energy pass** (`471,183` native Tekken tokens across 90 domains), and probing `CPTC (cptc-e2m5-q6-l16)` vs `mul1`.
 
 Built to support **NemoChonk-Nano-95B V6** (`https://qad.wynndrahorad.com/nemochonk-v6/`). For CPTC CUDA kernels and the prior Ergo study, see [`keithdawson/ergo-tiered-exl3-study`](https://github.com/keithdawson/ergo-tiered-exl3-study).
