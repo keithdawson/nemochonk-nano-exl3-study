@@ -102,7 +102,7 @@ Tested BVT3-inspired codec-agnostic levers inside stock `exllamav3` `mul1` acros
 - `data/dead_neuron_audit.npz` — compressed `(28, 512, 4096)` bool `dead_w2_mask` + per-expert counts & Frobenius² stats (pure numeric arrays from public HF teacher weights).
 - `data/dead_neuron_audit_summary.json`, `data/dead_pair_summary.json`, `data/allocation_comparison.json`, `data/cptc_probe_summary.json`, `data/v7_ablations_summary.json` — sanitized aggregate outputs.
 - `charts/` — 5 dark-mode summary charts regenerated from `data/` via `python scripts/make_charts.py`.
-- `scripts/` — `nano_arch.py`, `allocate_nano_mckp.py`, `profile_nano_routes.py`, `audit_dead_pairs.py`, `ablate_mul1.py`, `stream_nano_routing.py`, `compare_allocations.py`, `run_v7_ablations.py`, `solve_empirical_mckp.py`, `make_charts.py`.
+- `scripts/` — `nano_arch.py`, `allocate_nano_mckp.py`, `profile_nano_routes.py`, `audit_dead_pairs.py`, `capture_l03_activations.py`, `ablate_mul1.py`, `stream_nano_routing.py`, `compare_allocations.py`, `capture_multilayer_activations.py`, `run_v7_ablations.py`, `solve_empirical_mckp.py`, `make_charts.py`.
 
 ## Caveats
 - Dead-pair PTQ ablation ran on **`L03`** (highest dead-pair density, `18.1%`). Layers `L23–L37` have median `0.0` dead pairs, so layer-average gains shrink late while extreme outliers (e.g., `L20 e497 = 2,699`, `L22 e270 = 2,110`) still recover heavily.
