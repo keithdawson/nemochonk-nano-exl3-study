@@ -50,7 +50,7 @@ Dead-pair-zeroed **`(1.5, 1.5)` (`11.08 dB` post-refit)** beats un-zeroed **`(2.
 
 ![MCKP Allocations](charts/nano-03-mckp-tier-allocations.png)
 
-1. **`apply_out_scales=False` on `w1` post-zeroing:** At `mul1 (2.0, 2.0)`, disabling `apply_out_scales` on `w1` *still auto-zeros `w1.svh[dead] = 0.0`* and adds **`+0.26 dB` pre-refit / `+0.38 dB` post-refit (`14.75 → 15.13 dB`)**.
+1. **`apply_out_scales=False` on `w1` post-zeroing — GATE TO `L03` ONLY (see Track 5 below):** Boosts `L03` by `+0.36 to +0.56 dB` (`22–24/24`), **but loses on `L20` (`-0.04 to -0.06 dB`) and `L37` (`-0.09 to -0.16 dB`)**. Do NOT disable globally.
 2. **Global MCKP vs V5 uniform:** At matching `17.8125 GiB` (`1.696 bpw`) routed trellis, V5 uniform (`1.78bpw-QAD`) is **`+12.62%` worse** on the V6 neutral proxy, **`+19.95%` worse** on REAP `ean_up_normed`, **`+21.86%` worse** on `tiered-work`, and **`+22.71%` worse** on `agentic-heavy`.
 3. **Bucketed `k=3` `grouped_mm` overhead is tiny:** Capping each MoE layer to 3 distinct `(w1, w2)` pairs costs only **`+0.41%`** proxy distortion on neutral V6 (`+0.48%` at `1.70 bpw`) and **`+0.79%`** on `tiered-work`.
 4. **REAP latent-projected energy (`ean_up_normed_rms_sum`) vs `prob^0.75 × ||W||_F^2`:** Global Spearman is **`0.9611`**, yet REAP shifts **`19.3%`** of expert bitrates at `1.66 bpw` (`-1.16%` REAP proxy for `+0.82%` V6 proxy). Note that `||W_raw||_F^2` vs `||W_live||_F^2` differs by at most `1.9e-5` (`Spearman = 1.00000000`).
@@ -76,11 +76,33 @@ Dead-pair-zeroed **`(1.5, 1.5)` (`11.08 dB` post-refit)** beats un-zeroed **`(2.
 
 ---
 
+## Track 5 · V7 Multi-Layer PTQ Ablations (`L03`, `L20`, `L37`, `n = 72`)
+
+![V7 Multi-Layer PTQ Ablations](charts/nano-05-v7-multilayer-ablations.png)
+
+Tested BVT3-inspired codec-agnostic levers inside stock `exllamav3` `mul1` across `72` stratified real experts (`24` each on `L03`, `L20`, `L37`, `160` fit / `80` val seqs @ `1,024` tok, disjoint `split_group`, **post-P0 baseline everywhere**; `max_w1_svh_dead = 0.0`, `max_w2_suh_dead = 0.0`, `0` non-finite).
+
+| Lever | Verdict | Measured Result (`n = 72`, held-out `val`) |
+|---|---|---|
+| **Single-scalar `β_e` gain folding** *(BVT3 Trick 3)* | **STRONG WIN (beats ALS refit)** | Folded into FP16 `w2.svh` (zero kernel ops), **`β_e` beats full `suh`/`svh` ALS `refit_scales` on `62–69/72` experts** (`+0.12 to +0.43 dB` `full`, `+0.08 to +0.31 dB` `latent_up` across `1.5–2.5 bpw`). Stock linear `w1` ALS refit hurts nonlinear `clamped_relu2` `h_act` on `L20` (`-0.18 dB`) and `L37` (`-0.36 dB`). (`β_e ≈ 1.11` @ `K1=1.5`, `1.054` @ `K1=2.0`, `1.030` @ `K1=2.5`.) |
+| **Unlock `w1 > w2` (`0.5`-bit gap)** *(BVT3 Trick 1)* | **WIN** | Exact iso-byte `(2.0, 1.5)` beats `(1.5, 2.0)` by **`+0.616 dB` ref (`70/72`) / `+0.311 dB` `β_e` (`60/72`)** (`L20 +0.330`, `L37 +0.360 dB` latent); `(2.5, 2.0)` beats `(2.0, 2.5)` by **`+0.571 dB` ref (`65/72`)**. **Avoid 1.0-bit gaps:** `(2.5, 1.5)` loses `-0.690 dB` (`2/72`) vs `(2.0, 2.0)`. Empirical MCKP fit: **`w2/w1 = 0.744` (`β = 2.06`, `logR² = 0.9988`)** full / **`0.910`** latent (`L03` latent still prefers `1.36`). Unlocking `w1 > w2` cuts `1.66 bpw` MCKP cost `-0.764%` (`wynnd-v6 k=0`, `3,619` `w1>w2`) and `-0.605%` (`tiered-work k=0`). |
+| **`w1 apply_out_scales=False`** | **CONDITIONAL WIN (`L03` only)** | **`L03`:** **`+0.356 to +0.558 dB` ref (`22–24/24`)**. **`L20`:** `-0.035 to -0.064 dB` (`1–6/24`). **`L37`:** **`-0.088 to -0.164 dB` (`2–4/24`, `h_act -0.32 dB`)**. Keep `w2` at stock `auto`. |
+| **`H_mid(Â)` sequential `W2` compensation** *(BVT3 Trick 2)* | **NEUTRAL / LOSE** | `H_hat_only` is neutral (`±0.004 dB`). Zero-centered ridge LS `H_hat_comp` is a **SEVERE LOSE (`-1.95 to -3.69 dB`, `0–4/72`, `-4.4 to -6.2 dB` on `fit < 1k`)** from zero-shrinking unfired `W2` rows. Even residual-centered `H_hat_comp_res` loses on `L20`/`L37` and globally after `β_e`/`ref` (`-0.08 to -0.37 dB`). |
+
+### Recommended Nano V7 PTQ Recipe
+1. **Apply P0 (`T2_zero_w1_lock_suh`)**: zero dead-paired `w1` rows using `data/dead_neuron_audit.npz`, lock `w1.svh[dead] = 0` & `w2.suh[dead] = 0` (keep masked frozen in Stage 3 AdamW).
+2. **Replace blind ALS `refit_scales` with closed-form `β_e` gain folding** into FP16 `w2.svh`.
+3. **Gate `w1 apply_out_scales=False` to `L03` only** (keep stock `auto` on `L20`/`L37` and all `w2`).
+4. **Drop `--w1-le-w2` in MCKP** (use depth-aware `(w1_sens, w2_sens)` allowing `0.5`-bit `w1 > w2` pairs; skip `1.0`-bit gaps like `(2.5, 1.5)`).
+5. **Keep clean `H2` (skip `H_hat_comp`)**.
+
+---
+
 ## Repository Contents
 - `data/dead_neuron_audit.npz` — compressed `(28, 512, 4096)` bool `dead_w2_mask` + per-expert counts & Frobenius² stats (pure numeric arrays from public HF teacher weights).
-- `data/dead_neuron_audit_summary.json`, `data/dead_pair_summary.json`, `data/allocation_comparison.json`, `data/cptc_probe_summary.json` — sanitized aggregate outputs.
-- `charts/` — 4 dark-mode summary charts regenerated from `data/` via `python scripts/make_charts.py`.
-- `scripts/` — `nano_arch.py`, `allocate_nano_mckp.py`, `profile_nano_routes.py`, `audit_dead_pairs.py`, `ablate_mul1.py`, `stream_nano_routing.py`, `compare_allocations.py`, `make_charts.py`.
+- `data/dead_neuron_audit_summary.json`, `data/dead_pair_summary.json`, `data/allocation_comparison.json`, `data/cptc_probe_summary.json`, `data/v7_ablations_summary.json` — sanitized aggregate outputs.
+- `charts/` — 5 dark-mode summary charts regenerated from `data/` via `python scripts/make_charts.py`.
+- `scripts/` — `nano_arch.py`, `allocate_nano_mckp.py`, `profile_nano_routes.py`, `audit_dead_pairs.py`, `ablate_mul1.py`, `stream_nano_routing.py`, `compare_allocations.py`, `run_v7_ablations.py`, `solve_empirical_mckp.py`, `make_charts.py`.
 
 ## Caveats
 - Dead-pair PTQ ablation ran on **`L03`** (highest dead-pair density, `18.1%`). Layers `L23–L37` have median `0.0` dead pairs, so layer-average gains shrink late while extreme outliers (e.g., `L20 e497 = 2,699`, `L22 e270 = 2,110`) still recover heavily.

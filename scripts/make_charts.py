@@ -424,9 +424,143 @@ def chart4_cptc_orthogonal():
     plt.close(fig)
 
 
+def chart5_v7_multilayer_ablations():
+    d5 = load_json(DATA / "v7_ablations_summary.json")
+
+    pairs = [
+        (1.5, 1.5, "1.5/1.5"),
+        (1.5, 2.0, "1.5/2.0"),
+        (2.0, 1.5, "2.0/1.5"),
+        (2.0, 2.0, "2.0/2.0"),
+        (2.5, 1.5, "2.5/1.5"),
+        (2.0, 2.5, "2.0/2.5"),
+        (2.5, 2.0, "2.5/2.0"),
+    ]
+    g_map = {
+        (float(r["K1"]), float(r["K2"])): r
+        for r in d5["summary_global"]
+        if r["exp_group"] == "ExpA_asymmetry" and r["variant"] == "H_clean"
+    }
+    pre_vals = [g_map[(k1, k2)]["pre_full_sqnr_db_mean"] for k1, k2, _ in pairs]
+    ref_vals = [g_map[(k1, k2)]["ref_full_sqnr_db_mean"] for k1, k2, _ in pairs]
+    beta_vals = [g_map[(k1, k2)]["beta_full_sqnr_db_mean"] for k1, k2, _ in pairs]
+
+    # Right panel: Exp C w1 apply_out_scales=False at (2.0, 2.0) by layer + Exp B H_mid variants at (2.0, 2.0) ALL
+    c_map = {
+        str(r["layer"]): r["ref_full_dB"]["delta_mean"]
+        for r in d5["exp_c_apply_out_comparisons"]
+        if r["test"] == "w1_applyFalse_w2_auto" and r["pair"] == [2.0, 2.0]
+    }
+    b_map = {
+        r["variant"]: r["ref_full_dB"]["delta_mean"]
+        for r in d5["exp_b_hmid_comparisons"]
+        if r["scope"] == "ALL" and r["pair"] == [2.0, 2.0]
+    }
+
+    r_labels = [
+        "w1 Out=F\nL03",
+        "w1 Out=F\nL20",
+        "w1 Out=F\nL37",
+        "H_hat_only\n(Â Hess.)",
+        "H_hat_res\n(λ=1e-1)",
+        "H_hat_comp\n(λ=1e-2)",
+    ]
+    r_vals = [
+        c_map["3"],
+        c_map["20"],
+        c_map["37"],
+        b_map["H_hat_only"],
+        b_map["H_hat_comp_res_1e-1"],
+        b_map["H_hat_comp_1e-2"],
+    ]
+    r_cols = [
+        GREEN,
+        RED,
+        RED,
+        MUTED,
+        AMBER,
+        RED,
+    ]
+
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14.0, 5.9), gridspec_kw={"width_ratios": [1.32, 1.0]})
+    fig.subplots_adjust(top=0.80, bottom=0.17, left=0.06, right=0.97, wspace=0.25)
+
+    x = np.arange(len(pairs))
+    w = 0.26
+    ax1.bar(x - w, pre_vals, w, label="pre (pure PTQ)", color=BLUE, alpha=0.82)
+    ax1.bar(x, ref_vals, w, label="ref (full ALS refit_scales)", color=AMBER, alpha=0.88)
+    b_bars = ax1.bar(x + w, beta_vals, w, label="β_e (1-scalar folded w2.svh)", color=GREEN, alpha=0.95)
+    for bar in b_bars:
+        h = bar.get_height()
+        ax1.text(bar.get_x() + bar.get_width() / 2, h + 0.14, f"{h:.2f}",
+                 ha="center", va="bottom", fontsize=7.0, fontweight="bold", color=GREEN)
+
+    # Highlight brackets/annotations cleanly in open space
+    ax1.annotate(
+        "(2.0, 1.5) > (1.5, 2.0)\n+0.62 dB ref (70/72)\n+0.31 dB β_e (60/72)",
+        xy=(2 + w, beta_vals[2] + 0.52), xytext=(0.15, 13.05),
+        fontsize=7.7, color=CYAN, fontweight="bold",
+        bbox=dict(boxstyle="round,pad=0.3", facecolor="#122126", edgecolor=CYAN, lw=0.85),
+        arrowprops=dict(arrowstyle="->", color=CYAN, lw=1.0, connectionstyle="arc3,rad=-0.12"),
+    )
+    ax1.annotate(
+        "Avoid 1.0-bit gap:\n(2.5,1.5) −0.69 dB vs (2.0,2.0)",
+        xy=(4 + w, beta_vals[4] + 0.52), xytext=(2.85, 14.35),
+        fontsize=7.5, color=RED, fontweight="bold",
+        bbox=dict(boxstyle="round,pad=0.28", facecolor="#221517", edgecolor=RED, lw=0.85),
+        arrowprops=dict(arrowstyle="->", color=RED, lw=1.0, connectionstyle="arc3,rad=0.14"),
+    )
+
+    ax1.set_xticks(x)
+    ax1.set_xticklabels([lbl for _, _, lbl in pairs], fontsize=8.8, color=TEXT)
+    ax1.set_ylabel("Mean Full Output SQNR (dB) — Higher is Better")
+    ax1.set_ylim(7.0, 16.0)
+    ax1.set_title("Exp A & D: Iso-Byte w1 > w2 & β_e vs Full ALS Refit (n = 72)", fontsize=10.7, fontweight="bold", pad=10)
+    ax1.grid(axis="y", alpha=0.55)
+    ax1.legend(loc="upper left", fontsize=7.6, framealpha=0.92)
+
+    xr = np.arange(len(r_labels))
+    rb = ax2.bar(xr, r_vals, width=0.58, color=r_cols, alpha=0.92)
+    ax2.axhline(0, color=TEXT, linewidth=0.9)
+    for bar, v in zip(rb, r_vals):
+        off = 0.09 if v >= 0 else -0.09
+        va = "bottom" if v >= 0 else "top"
+        ax2.text(bar.get_x() + bar.get_width() / 2, v + off, f"{v:+.2f}",
+                 ha="center", va=va, fontsize=7.8, fontweight="bold", color=TEXT)
+
+    ax2.axvline(2.5, color=GRID, linestyle="--", linewidth=1.1)
+    ax2.text(1.0, 0.90, "Exp C: Depth-Gate Only", ha="center", fontsize=7.8, color=MUTED, fontweight="bold")
+    ax2.text(4.0, 0.90, "Exp B: H_mid(Â) vs H_clean", ha="center", fontsize=7.8, color=MUTED, fontweight="bold")
+
+    ax2.set_xticks(xr)
+    ax2.set_xticklabels(r_labels, fontsize=7.6, color=TEXT)
+    ax2.set_ylabel("Δ ref_full SQNR vs Stock Baseline (dB)")
+    ax2.set_ylim(-3.95, 1.15)
+    ax2.set_title("Exp B & C: Depth-Gating & H_mid Traps (2.0 / 2.0)", fontsize=10.7, fontweight="bold", pad=10)
+    ax2.grid(axis="y", alpha=0.55)
+
+    fig.suptitle(
+        "NemoChonk-Nano-95B Track 5: V7 Multi-Layer PTQ Ablations (L03, L20, L37)",
+        fontsize=14, fontweight="bold", y=0.95,
+    )
+    fig.text(
+        0.5, 0.885,
+        "1-scalar β_e gain folding beats full ALS refit on 62–69/72 experts · w1>w2 (0.5-bit) wins · gate applyOut=False to L03 only · skip H_hat_comp",
+        ha="center", fontsize=9.3, color=MUTED,
+    )
+    fig.text(
+        0.06, 0.03,
+        "Source: 72 stratified real experts (24 each L03/L20/L37), 160 fit / 80 val seqs @ 1024 tok (disjoint split_group), post-P0 baseline (max_svh_dead=0.0, max_suh_dead=0.0), stock exllamav3 mul1.",
+        fontsize=8.0, color=MUTED,
+    )
+    fig.savefig(OUT / "nano-05-v7-multilayer-ablations.png", dpi=180, facecolor=BG)
+    plt.close(fig)
+
+
 if __name__ == "__main__":
     chart1_dead_pair_fix()
     chart2_dead_pairs_vs_traffic()
     chart3_mckp_tier_allocations()
     chart4_cptc_orthogonal()
-    print("Generated all 4 charts in", OUT)
+    chart5_v7_multilayer_ablations()
+    print("Generated all 5 charts in", OUT)
